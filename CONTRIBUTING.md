@@ -45,3 +45,25 @@ PRs review runtime, development and unknown dependency scopes for vulnerabilitie
 CodeQL scans Python and GitHub Actions.
 CodeQL rescans main weekly. Dependabot checks uv and Actions dependencies weekly.
 Pin actions to full commit SHAs and include the release tag in a comment.
+
+## Operation inventory
+
+The packaged inventory records method, path, operation ID, service and source version.
+The reviewed baseline covers 15 Site Manager and 79 Network operations. There are currently
+zero public API commands. Regenerate from the [official index](https://developer.ui.com/llms.txt)
+using the pinned inputs below in a POSIX shell. No console credentials are needed.
+
+```sh
+specs=$(mktemp -d)
+curl -fsS https://developer.ui.com/site-manager/v1.0.0/openapi.json -o "$specs/site.json"
+curl -fsS https://developer.ui.com/network/v11.1.69/openapi.json -o "$specs/network.json"
+uv run --locked python scripts/inventory.py "$specs/site.json" "$specs/network.json"
+git diff -- src/unifi_cli/operations.json
+uv run --locked pytest tests/test_inventory.py
+```
+
+Name Typer groups and commands explicitly. Decorate each API callback with
+`@bind(operation)` from `unifi_cli.inventory` and pass the same operation to
+`unifi_cli.commands.execute`. Use the inventory's service and operation ID to identify it.
+The coverage test walks the actual command tree. Update the expected unmapped count
+and add a request fixture when implementing each mapping. Keep tests offline.

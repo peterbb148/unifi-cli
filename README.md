@@ -28,10 +28,65 @@ Use `uv tool update-shell` if uv reports that its tool directory is missing from
 | Work | Tracking |
 | --- | --- |
 | [Commit checks and CI](CONTRIBUTING.md#commit-checks) | [#2](https://github.com/peterbb148/unifi-cli/issues/2) |
-| Shared client and OpenAPI coverage tests | [#3](https://github.com/peterbb148/unifi-cli/issues/3) |
+| [Shared client and OpenAPI coverage](CONTRIBUTING.md#operation-inventory) | [#3](https://github.com/peterbb148/unifi-cli/issues/3) |
 | Site Manager commands | [#4](https://github.com/peterbb148/unifi-cli/issues/4) |
 | Network commands for local and Connector access | [#5](https://github.com/peterbb148/unifi-cli/issues/5) |
 | Weekly checks of [Ubiquiti's API specifications](https://developer.ui.com/llms.txt) | [#6](https://github.com/peterbb148/unifi-cli/issues/6) |
 | macOS, Windows and Ubuntu binaries for the two latest stable releases | [#7](https://github.com/peterbb148/unifi-cli/issues/7) |
 
 See [Contributing](CONTRIBUTING.md), [Security](SECURITY.md) and the [MIT license](LICENSE).
+
+## Connection settings
+
+The shared client is available internally. Named API commands are tracked in #4 and #5.
+Help and version work without a configuration file. Client settings live under the
+current user's home directory, independent of the working directory and installation path.
+
+| Platform | File |
+| --- | --- |
+| macOS and Linux | `~/.config/unifi-cli/config.toml` |
+| Windows | `%USERPROFILE%\.config\unifi-cli\config.toml` |
+
+Use only the settings for the intended target. For example, a user with both Network
+access methods could use this file.
+
+```toml
+local_url = "https://console.example.net"
+# ca_file = "/absolute/path/to/local-ca.pem"
+console_id = "example:123"
+```
+
+| Target | Settings | API key environment variable |
+| --- | --- | --- |
+| Site Manager | None | `UNIFI_SITE_MANAGER_API_KEY` |
+| Local Network | HTTPS console origin with optional port, optional absolute CA file | `UNIFI_LOCAL_API_KEY` |
+| Network via Connector | Console ID | `UNIFI_CONNECTOR_API_KEY` |
+
+Keep keys out of the file. Inject the selected variable from your secret manager.
+Cloud requests use `https://api.ui.com`. Local requests add `/proxy/network/integration`
+to the origin. All targets verify TLS and reject redirects. The optional CA extends only
+the local connection's trust store.
+
+## API command conventions
+
+The shared command handler emits indented JSON by default and compact, sorted JSON in
+machine-readable mode. A single page preserves its response envelope. Combined pages
+produce a JSON array, following Site Manager tokens or Network offsets. A successful
+HTTP 204 produces `null`. Errors go to stderr. Requests time out after 30 seconds of
+network inactivity. Rate limits report the server's numeric retry delay when available.
+The client never automatically replays requests.
+
+Non-GET requests require interactive confirmation or explicit `--yes` for automation.
+This includes read-only POST queries. No API subcommands ship in this revision.
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | Success |
+| 1 | API or response error, or declined confirmation |
+| 2 | Usage, configuration or missing confirmation |
+| 3 | Authentication or permission denied |
+| 4 | Rate limited |
+| 5 | Timeout or connection failure |
+
+See the [Agent Skill](skills/unifi-cli/SKILL.md) for configuration guidance and
+[operation inventory instructions](CONTRIBUTING.md#operation-inventory) for coverage.

@@ -19,7 +19,7 @@ repos:
       - id: types
         name: Type checks
         language: system
-        entry: uv run --locked mypy --strict src tests
+        entry: uv run --locked mypy --strict src tests scripts
         pass_filenames: false
         always_run: true
       - id: tests
