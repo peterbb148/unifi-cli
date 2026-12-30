@@ -10,7 +10,7 @@ binaries are planned.
 ## Run from source
 
 Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and Git.
-The package requires Python 3.12 or newer. The checkout selects Python 3.13 via uv.
+The package requires Python 3.14 or newer. The checkout selects Python 3.14 via uv.
 
 ```sh
 git clone https://github.com/peterbb148/unifi-cli.git
