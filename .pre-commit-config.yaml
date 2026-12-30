@@ -1,0 +1,30 @@
+repos:
+  - repo: local
+    hooks:
+      - id: secrets
+        name: Detect secrets offline
+        language: system
+        entry: uv run --locked detect-secrets-hook --no-verify
+        types: [text]
+      - id: lint
+        name: Ruff lint
+        language: system
+        entry: uv run --locked ruff check
+        types: [python]
+      - id: format
+        name: Ruff format
+        language: system
+        entry: uv run --locked ruff format --check
+        types: [python]
+      - id: types
+        name: Type checks
+        language: system
+        entry: uv run --locked mypy --strict src tests
+        pass_filenames: false
+        always_run: true
+      - id: tests
+        name: Tests
+        language: system
+        entry: uv run --locked pytest -q
+        pass_filenames: false
+        always_run: true

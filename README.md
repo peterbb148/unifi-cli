@@ -27,7 +27,7 @@ Use `uv tool update-shell` if uv reports that its tool directory is missing from
 
 | Work | Tracking |
 | --- | --- |
-| Local hooks, continuous integration and security checks | [#2](https://github.com/peterbb148/unifi-cli/issues/2) |
+| [Commit checks and CI](CONTRIBUTING.md#commit-checks) | [#2](https://github.com/peterbb148/unifi-cli/issues/2) |
 | Shared client and OpenAPI coverage tests | [#3](https://github.com/peterbb148/unifi-cli/issues/3) |
 | Site Manager commands | [#4](https://github.com/peterbb148/unifi-cli/issues/4) |
 | Network commands for local and Connector access | [#5](https://github.com/peterbb148/unifi-cli/issues/5) |
