@@ -253,3 +253,19 @@ def test_empty_response_and_body() -> None:
             )
             is None
         )
+
+
+def test_wildcard_network_pages() -> None:
+    """Use Network offsets even when the generic Site Manager Connector proxies the list."""
+    path = {"id": "abc:123", "path": "proxy/network/integration/v1/sites"}
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        """Serve one Network row per page through the wildcard endpoint."""
+        assert "nextToken" not in request.url.params
+        offset = int(request.url.params.get("offset", "0"))
+        return httpx.Response(200, json={"data": [offset], "offset": offset, "totalCount": 2})
+
+    with closing(Client(CLOUD, transport=httpx.MockTransport(respond))) as client:
+        assert list(client.items(OPS["ConnectorGet"], path=path)) == [0, 1]
+        with pytest.raises(CliError, match="Unsupported"):
+            list(client.items(OPS["ConnectorGet"], path={"id": "abc", "path": "other/list"}))

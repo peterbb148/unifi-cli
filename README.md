@@ -71,8 +71,9 @@ the local connection's trust store.
 
 The shared command handler emits indented JSON by default and compact, sorted JSON in
 machine-readable mode. A single page preserves its response envelope. Combined pages
-produce a JSON array, following Site Manager tokens or Network offsets. A successful
-HTTP 204 produces `null`. Errors go to stderr. Requests time out after 30 seconds of
+produce a JSON array, following Site Manager tokens or Network offsets. Generic Connector
+requests support combined pages only for Network integration v1 paths and use offsets.
+A successful HTTP 204 produces `null`. Errors go to stderr. Requests time out after 30 seconds of
 network inactivity. Rate limits report the server's numeric retry delay when available.
 The client never automatically replays requests.
 

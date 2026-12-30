@@ -109,6 +109,11 @@ class Client:
         params: httpx.QueryParams | None = None,
     ) -> Iterator[Any]:
         """Iterate list data using Site Manager tokens or Network offsets."""
+        use_tokens = operation.service == "site-manager"
+        if operation.operation_id == "ConnectorGet":
+            if not path or not path.get("path", "").startswith("proxy/network/integration/v1/"):
+                raise CliError("Unsupported Connector path for combined pagination")
+            use_tokens = False
         query = httpx.QueryParams(params)
         seen = set(query.get_list("nextToken"))
         while True:
@@ -117,7 +122,7 @@ class Client:
                 raise CliError("Invalid list response", 1)
             rows = page["data"]
             yield from rows
-            if self.target == Target.SITE_MANAGER:
+            if use_tokens:
                 token = page.get("nextToken")
                 if token is None or token == "":
                     return
