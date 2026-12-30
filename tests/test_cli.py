@@ -2,6 +2,7 @@
 
 from importlib.metadata import version
 
+from rich.text import Text
 from typer.testing import CliRunner
 
 from unifi_cli.cli import app
@@ -13,8 +14,9 @@ def test_help() -> None:
     """Show the CLI purpose and version option."""
     result = runner.invoke(app, ["--help"], color=False)
     assert result.exit_code == 0
-    assert "Site Manager" in result.output
-    assert "--version" in result.output
+    help_text = Text.from_ansi(result.output).plain
+    assert "Site Manager" in help_text
+    assert "--version" in help_text
 
 
 def test_version() -> None:
