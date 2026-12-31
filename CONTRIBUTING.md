@@ -102,6 +102,10 @@ API monitor job summary. An unchanged run skips all writes.
 The monitor reuses an open tracking issue and draft branch. It stops before
 overwriting manual work. To reproduce a proposal on a clean issue branch use
 `uv run --locked -m scripts.monitor --prepare`. This replaces generated files.
+The monitor stages the proposed inventory before loading fresh CLI processes
+to generate and check the skill reference and calculate coverage. If a removed
+or renamed operation ID prevents CLI startup, the draft flags the existing
+reference as unverified. Repair those registrations before regenerating it.
 Review the full upstream documents for compatibility, including changes with
 no operation or schema differences. Every proposal is treated as potentially
 breaking. CI fails while `api/REVIEW.md` exists.

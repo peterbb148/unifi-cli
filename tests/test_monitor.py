@@ -1,6 +1,7 @@
 """Offline API monitor, review gate and publication contracts."""
 
 import json
+import shutil
 from pathlib import Path
 from unittest.mock import patch
 
@@ -125,17 +126,50 @@ def test_protect() -> None:
         monitor.snapshot("protect", url, doc)
 
 
-def test_drive(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.fixture
+def proposal(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> monitor.Snapshot:
+    """Run proposal generation against an isolated copy of the CLI and its inventory."""
+    for folder in ("scripts", "src/unifi_cli", "skills/unifi-cli", "api", "docs"):
+        shutil.copytree(folder, tmp_path / folder, ignore=shutil.ignore_patterns("__pycache__"))
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path / "src"))
+    monkeypatch.chdir(tmp_path)
+    baseline: monitor.Snapshot = json.loads(monitor.BASELINE.read_bytes())
+    return baseline
+
+
+def test_updated_path_parameter(proposal: monitor.Snapshot) -> None:
+    """Load new path options even when the parent process already cached the CLI."""
+    ops = inventory()
+    index = next(i for i, op in enumerate(ops) if op.operation_id == "getCountries")
+    old = ops[index]
+    ops[index] = old.model_copy(update={"path": old.path + "/{itemId}"})
+    current = json.loads(monitor.BASELINE.read_bytes())
+    paths = current["network"]["operations"]
+    del paths[f"GET {old.path}"]
+    paths[f"GET {ops[index].path}"] = monitor.digest("updated")
+    assert monitor.prepare(proposal, current, ops)
+    reference = skill_reference.REFERENCE.read_text(encoding="utf-8")
+    command = reference.split("### `unifi network countries list`")[1].split("###")[0]
+    assert "`--item-id` (UUID, required)" in command
+    assert "| 79 | 79 | 0 |" in monitor.REPORT.read_text(encoding="utf-8")
+
+
+def test_removed_binding(proposal: monitor.Snapshot) -> None:
+    """Keep a reviewable draft when a removed ID would prevent CLI startup."""
+    ops = inventory()
+    old = next(op for op in ops if op.operation_id == "getCountries")
+    ops.remove(old)
+    current = json.loads(monitor.BASELINE.read_bytes())
+    del current["network"]["operations"][f"GET {old.path}"]
+    assert monitor.prepare(proposal, current, ops)
+    assert "reference is unverified" in monitor.REVIEW.read_text(encoding="utf-8")
+
+
+def test_drive(proposal: monitor.Snapshot, monkeypatch: pytest.MonkeyPatch) -> None:
     """Propose Drive once without advertising a nonexistent command."""
-    before = json.loads(monitor.BASELINE.read_bytes())
+    before = proposal
     url = monitor.discover(INDEX + DRIVE)["drive"]
     current = {**before, "drive": monitor.snapshot("drive", url, document())}
-    monkeypatch.chdir(tmp_path)
-    for path in publish.FILES:
-        Path(path).parent.mkdir(parents=True, exist_ok=True)
-    (skill_reference.SKILL / "SKILL.md").write_text(
-        "---\nname: unifi-cli\ndescription: Test\n---\n[Commands](references/commands.md)"
-    )
     assert monitor.prepare(before, current, inventory())
     assert "New service: drive" in monitor.REVIEW.read_text()
     assert "unifi drive" not in skill_reference.REFERENCE.read_text()

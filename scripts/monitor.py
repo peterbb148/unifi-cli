@@ -4,13 +4,14 @@ import argparse
 import hashlib
 import json
 import re
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
 import httpx
 
 from scripts.inventory import INVENTORY, serialize
-from scripts.skill_reference import generate
 from unifi_cli.cli import app
 from unifi_cli.inventory import Operation, bindings, inventory
 
@@ -178,13 +179,27 @@ def prepare(previous: Snapshot, current: Snapshot, operations: list[Operation]) 
     diff = changes(previous, current)
     if not diff:
         return False
-    generate(check=False)
-    generate(check=True)
+    INVENTORY.write_text(serialize(operations), encoding="utf-8", newline="\n")
+    registered = {(op.service, op.operation_id) for _, op in bindings(app)}
+    missing = registered - {(op.service, op.operation_id) for op in operations}
+    if missing:
+        # A removed registration prevents importing the proposed CLI. Keep the draft blocked.
+        diff.insert(
+            0,
+            "CLI bindings removed or renamed. Repair registrations before regenerating "
+            "the skill. The existing reference is unverified.",
+        )
+        REPORT.write_text(coverage(current, operations), encoding="utf-8", newline="\n")
+    else:
+        # Typer registrations capture the packaged inventory at import time.
+        command = [sys.executable, "-m", "scripts.skill_reference"]
+        subprocess.run(command, check=True)
+        subprocess.run([*command, "--check"], check=True)
     BASELINE.write_text(
         json.dumps(current, sort_keys=True, indent=2) + "\n", encoding="utf-8", newline="\n"
     )
-    INVENTORY.write_text(serialize(operations), encoding="utf-8", newline="\n")
-    REPORT.write_text(coverage(current, operations), encoding="utf-8", newline="\n")
+    if not missing:
+        subprocess.run([sys.executable, "-m", "scripts.monitor", "--coverage"], check=True)
     REVIEW.write_text(
         "# API changes requiring review\n\nCheck for breaking changes, reconcile commands, "
         "tests and documentation, review the skill guidance and regenerate its reference. "
@@ -209,10 +224,11 @@ def main() -> None:
     with httpx.Client(timeout=30, follow_redirects=False) as client:
         current, operations = fetch(client)
     diff = changes(previous, current)
-    print(coverage(current, operations))
+    if args.prepare and prepare(previous, current, operations):
+        print(REPORT.read_text(encoding="utf-8"))
+    else:
+        print(coverage(current, operations))
     print(f"{len(diff)} change report lines" if diff else "No upstream changes.")
-    if args.prepare:
-        prepare(previous, current, operations)
 
 
 if __name__ == "__main__":
