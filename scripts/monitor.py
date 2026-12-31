@@ -10,6 +10,8 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+from jsonschema import Draft4Validator, Draft202012Validator
+from openapi_spec_validator.schemas import schema_v30, schema_v31
 
 from scripts.inventory import INVENTORY, serialize
 from unifi_cli.cli import app
@@ -64,8 +66,45 @@ def digest(value: object) -> str:
     return hashlib.sha256(data.encode()).hexdigest()
 
 
+def validate_contract(service: str, doc: Document) -> None:
+    """Validate offline, including JSON Schema inside OpenAPI 3.1 schema objects."""
+    validator: Draft4Validator | Draft202012Validator
+    if str(doc.get("openapi")).startswith("3.0."):
+        validator = Draft4Validator(schema_v30)
+    else:
+        # The 3.1 document schema leaves its dynamic schema anchor unconstrained.
+        meta = {"$dynamicAnchor": "meta", "$ref": "https://json-schema.org/draft/2020-12/schema"}
+        validator = Draft202012Validator(
+            {**schema_v31, "$defs": {**schema_v31["$defs"], "schema": meta}}
+        )
+    reviewed = {}
+    if service == "network":
+        reviewed = json.loads(BASELINE.read_bytes())["network"]["schemas"]
+    for error in validator.iter_errors(doc):
+        path = "/".join(map(str, error.absolute_path))
+        # Scope known vendor deviations to the reviewed fields, never their child schemas.
+        if service == "network":
+            if path == "info/license" and error.validator == "required" and error.instance == {}:
+                continue
+            if (
+                path == "components/schemas"
+                and error.validator == "pattern"
+                and error.instance in reviewed
+            ):
+                continue
+        if (
+            service == "protect"
+            and path == "paths//v1/arm-profiles/post/responses/201"
+            and error.validator == "required"
+            and error.validator_value == ["description"]
+        ):
+            continue
+        raise ValueError(f"Invalid {service} OpenAPI at {path}: {error.message}")
+
+
 def snapshot(service: str, url: str, doc: Document) -> Document:
     """Fingerprint operations, component schemas and the entire upstream document."""
+    validate_contract(service, doc)
     version = doc["info"]["version"]
     if not re.fullmatch(r"3\.[01]\.\d+", doc["openapi"]) or not re.fullmatch(r"[\w.+-]+", version):
         raise ValueError(f"Invalid OpenAPI or API version for {service}")
@@ -228,7 +267,7 @@ def main() -> None:
         print(REPORT.read_text(encoding="utf-8"))
     else:
         print(coverage(current, operations))
-    print(f"{len(diff)} change report lines" if diff else "No upstream changes.")
+    print("\n".join(diff) if diff else "No upstream changes.")
 
 
 if __name__ == "__main__":

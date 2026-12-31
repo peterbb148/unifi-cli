@@ -79,6 +79,11 @@ def commit(repo: str, base: str, branch: str) -> None:
         message = last["commit"]["message"].strip()
         if not message.startswith(prefix) or (last.get("author") or {}).get("type") != "Bot":
             raise RuntimeError("Review branch has manual changes. Reconcile the tracking issue.")
+        status = gh("api", f"repos/{repo}/compare/{base}...{head}", "--jq", ".status")
+        if status != "ahead":
+            raise RuntimeError(
+                f"Rebase {branch} onto main before publishing. The draft lacks base {base}."
+            )
         if message == prefix + signature:
             return
     data = {

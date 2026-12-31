@@ -64,6 +64,62 @@ def test_bad_index(index: str) -> None:
         monitor.discover(index)
 
 
+@pytest.mark.parametrize("version", ["3.0.3", "3.1.0"])
+@pytest.mark.parametrize("service", ["protect", "drive"])
+def test_invalid_schema(version: str, service: str) -> None:
+    """Reject invalid JSON Schema types before fingerprinting anonymous operations."""
+    doc = document()
+    doc["openapi"] = version
+    doc["components"]["schemas"]["Item"]["type"] = "not-a-type"
+    with (
+        patch.object(monitor, "digest", side_effect=AssertionError("premature digest")),
+        pytest.raises(ValueError, match="components/schemas"),
+    ):
+        monitor.snapshot(service, monitor.discover(INDEX + DRIVE)[service], doc)
+
+
+def test_network_schema_exceptions() -> None:
+    """Allow known vendor names without exempting their schema contents or new names."""
+    doc = document()
+    doc["info"]["license"] = {}
+    doc["components"]["schemas"] = {"ACL rule": {"type": "object"}}
+    monitor.validate_contract("network", doc)
+    doc["components"]["schemas"]["ACL rule"]["type"] = "invalid"
+    with pytest.raises(ValueError, match="ACL rule/type"):
+        monitor.validate_contract("network", doc)
+    doc["components"]["schemas"] = {"New name": {"type": "object"}}
+    with pytest.raises(ValueError, match="New name"):
+        monitor.validate_contract("network", doc)
+
+
+def test_protect_response_exception() -> None:
+    """Accept the one missing vendor description only at its published location."""
+    doc = document()
+    doc["paths"] = {"/v1/arm-profiles": {"post": {"responses": {"201": {}}}}}
+    monitor.validate_contract("protect", doc)
+    with pytest.raises(ValueError, match="description"):
+        monitor.validate_contract("drive", doc)
+    doc["paths"]["/v1/arm-profiles"]["post"]["responses"]["400"] = {}
+    with pytest.raises(ValueError, match="description"):
+        monitor.validate_contract("protect", doc)
+
+
+def test_read_only_report(proposal: monitor.Snapshot, capsys: pytest.CaptureFixture[str]) -> None:
+    """Expose same-version changes without writing a proposal."""
+    current = json.loads(monitor.BASELINE.read_bytes())
+    current["protect"]["schemas"]["Item"] = monitor.digest("old")
+    proposal["protect"]["schemas"]["Item"] = monitor.digest("new")
+    monitor.BASELINE.write_text(json.dumps(current), encoding="utf-8")
+    with (
+        patch.object(monitor, "fetch", return_value=(proposal, inventory())),
+        patch("sys.argv", ["monitor"]),
+    ):
+        monitor.main()
+    assert "schemas changed: `Item`" in capsys.readouterr().out
+    assert json.loads(monitor.BASELINE.read_bytes()) == current
+    assert not monitor.REVIEW.exists()
+
+
 def test_fetch() -> None:
     """Check all published APIs even when Drive is absent."""
 
@@ -201,19 +257,32 @@ def test_drive(proposal: monitor.Snapshot, monkeypatch: pytest.MonkeyPatch) -> N
     refs = json.dumps([{"ref": "refs/heads/codex/23-api-update", "object": {"sha": "bot-sha"}}])
     message = "\n\n".join(proposal["message"].values())
     last = json.dumps({"author": {"type": "Bot"}, "commit": {"message": message}})
-    with patch.object(publish, "gh", side_effect=[publish.MARKER, issue, refs, last, "[{}]"]) as gh:
+    with patch.object(
+        publish, "gh", side_effect=[publish.MARKER, issue, refs, last, "ahead", "[{}]"]
+    ) as gh:
         publish.publish()
     assert all(call.args[1] not in {"create", "edit", "graphql"} for call in gh.call_args_list)
     with monitor.REVIEW.open("a", encoding="utf-8") as report:
         report.write("Updated contract\n")
     with patch.object(
-        publish, "gh", side_effect=[publish.MARKER, issue, "", refs, last, "", "[{}]"]
+        publish, "gh", side_effect=[publish.MARKER, issue, "", refs, last, "ahead", "", "[{}]"]
     ) as gh:
         publish.publish()
     assert gh.call_args_list[2].args[:3] == ("issue", "edit", "23")
     assert (
-        json.loads(gh.call_args_list[5].kwargs["payload"])["variables"]["input"]["expectedHeadOid"]
+        json.loads(gh.call_args_list[6].kwargs["payload"])["variables"]["input"]["expectedHeadOid"]
         == "bot-sha"
+    )
+    with (
+        patch.object(publish, "gh", side_effect=[refs, last, "diverged"]) as gh,
+        pytest.raises(RuntimeError, match="Rebase"),
+    ):
+        publish.commit("owner/repo", "new-main", "codex/23-api-update")
+    assert gh.call_args.args == (
+        "api",
+        "repos/owner/repo/compare/new-main...bot-sha",
+        "--jq",
+        ".status",
     )
     with (
         patch.object(publish, "gh", side_effect=[refs, '{"commit":{"message":"manual"}}']),

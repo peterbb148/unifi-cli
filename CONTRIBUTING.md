@@ -77,7 +77,17 @@ The [API monitor](.github/workflows/api-monitor.yml) checks the
 [official index](https://developer.ui.com/llms.txt) Mondays at 06:27 UTC and on
 manual dispatch. Dispatches outside main and pull requests changing the monitor
 or baseline run a read-only preview. Run `uv run --locked -m scripts.monitor` to compare locally.
-No console connection or UniFi credentials are needed.
+The read-only comparison lists affected operations and schemas, including
+same-version changes. No console connection or UniFi credentials are needed.
+
+The monitor validates documents against bundled OpenAPI 3.0 and 3.1 schemas
+before fingerprinting them. For 3.1 it also checks schema objects against
+JSON Schema 2020-12. The current vendor contracts require three exceptions.
+Network publishes an empty license object and schema names with spaces or
+parentheses. Only names already in the reviewed baseline are exempt from the
+naming rule. Protect omits the response description for HTTP 201 on
+`POST /v1/arm-profiles`. The monitor still validates the contents of these schemas
+and fingerprints the original documents unchanged.
 
 The baseline records canonical document, operation and schema SHA-256 digests.
 It retains the URL version independently of the document version. Protect currently
@@ -100,7 +110,9 @@ API monitor job summary. An unchanged run skips all writes.
 ### Reviewing a proposal
 
 The monitor reuses an open tracking issue and draft branch. It stops before
-overwriting manual work. To reproduce a proposal on a clean issue branch use
+overwriting manual work. If the draft lacks the main commit used to generate
+the proposal, rebase the draft onto main and rerun the workflow. The publisher
+never force-pushes a rebase. To reproduce a proposal on a clean issue branch use
 `uv run --locked -m scripts.monitor --prepare`. This replaces generated files.
 The monitor stages the proposed inventory before loading fresh CLI processes
 to generate and check the skill reference and calculate coverage. If a removed
