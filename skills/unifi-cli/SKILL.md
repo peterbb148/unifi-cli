@@ -13,8 +13,11 @@ Use `~/.config/unifi-cli/config.toml` on macOS and Linux and
 
 - Site Manager uses `UNIFI_SITE_MANAGER_API_KEY` and needs no configuration file.
 - Local Network uses a bare IPv4 or IPv6 `local_ip` over HTTPS, or an HTTPS `local_url`
-  for a hostname or custom port. Set exactly one. The certificate must match the address.
+  for a hostname or custom port. Set exactly one. TLS verification defaults to enabled.
   An optional `ca_file` must be an absolute path to the local CA bundle.
+  Only on explicit request, `local_verify_tls = false` skips certificate and hostname
+  checks and ignores `ca_file` for direct Network requests. An impersonator could
+  receive the key. Cloud targets always verify TLS.
   The plaintext `local_api_key` belongs in the private user file (mode 600 on macOS/Linux).
   An explicitly set `UNIFI_LOCAL_API_KEY` takes precedence even if invalid.
 - Network through Connector uses `UNIFI_CONNECTOR_API_KEY` and `console_id`.

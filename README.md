@@ -53,6 +53,7 @@ access methods could use this file.
 ```toml
 local_ip = "192.0.2.1"
 local_api_key = "<your local Network API key>"
+local_verify_tls = true
 # ca_file = "/absolute/path/to/local-ca.pem"
 console_id = "example:123"
 ```
@@ -70,10 +71,15 @@ targets use their own environment variables exclusively.
 
 `local_ip` accepts a bare IPv4 or IPv6 address and uses HTTPS on port 443. For a hostname
 or custom port, replace that line with `local_url = "https://console.example.net:8443"`.
-Set only one address field. The certificate must match the chosen address.
+Set only one address field. By default the certificate must match the chosen address.
 Cloud requests use `https://api.ui.com`. Local requests add `/proxy/network/integration`
-to the origin. All targets verify TLS and reject redirects. The optional CA extends only
-the local connection's trust store.
+to the origin. All targets require HTTPS and reject redirects.
+
+For a private CA, set `ca_file` to an absolute path to the CA bundle. Setting
+`local_verify_tls = false` disables certificate and hostname checks for direct Network
+requests, ignores `ca_file` and emits a warning on stderr. Anyone impersonating the
+console could receive your API key. Remove this setting or set it to `true` to restore
+verification. Site Manager and Connector always verify TLS.
 
 ## API command conventions
 

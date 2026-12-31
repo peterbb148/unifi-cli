@@ -318,3 +318,32 @@ def test_local_address_validation() -> None:
     for invalid in ("", "console.test", "192.0.2.1:443", "https://192.0.2.1"):
         with pytest.raises(CliError, match="local_ip"):
             connection(LOCAL, Settings(local_ip=invalid))
+
+
+def test_local_tls_opt_out(home: Path, caplog: pytest.LogCaptureFixture) -> None:
+    """Only explicit TOML false disables verification, and only on direct connections."""
+    home.write_text(home.read_text() + "local_verify_tls = false\n")
+    settings = load_settings()
+    for target in (CLOUD, CONNECTOR):
+        _, _, context = connection(target, settings)
+        assert context.check_hostname and context.verify_mode == ssl.CERT_REQUIRED
+    assert not caplog.records
+    settings.ca_file = home.parent / "unused.pem"
+    _, _, context = connection(LOCAL, settings)
+    assert not context.check_hostname and context.verify_mode == ssl.CERT_NONE
+    assert "verification is disabled" in caplog.text
+    with pytest.raises(CliError, match="HTTPS"):
+        connection(
+            LOCAL,
+            Settings.model_validate(
+                {"local_url": "http://console.test", "local_verify_tls": False}
+            ),
+        )
+
+
+@pytest.mark.parametrize("value", ['"false"', "0"])
+def test_reject_ambiguous_tls_option(home: Path, value: str) -> None:
+    """Reject implicit type conversion for the TLS switch."""
+    home.write_text(f"local_verify_tls = {value}\n")
+    with pytest.raises(CliError):
+        load_settings()

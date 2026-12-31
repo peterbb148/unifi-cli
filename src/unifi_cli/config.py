@@ -1,5 +1,6 @@
 """Per-user connection settings and target-specific API credentials."""
 
+import logging
 import os
 import re
 import ssl
@@ -8,7 +9,7 @@ from enum import StrEnum
 from ipaddress import ip_address
 from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict, HttpUrl, SecretStr
+from pydantic import BaseModel, ConfigDict, HttpUrl, SecretStr, StrictBool
 
 
 class Target(StrEnum):
@@ -35,6 +36,7 @@ class Settings(BaseModel):
     local_url: HttpUrl | None = None
     local_ip: str | None = None
     local_api_key: SecretStr | None = None
+    local_verify_tls: StrictBool = True
     ca_file: Path | None = None
     console_id: str | None = None
 
@@ -56,7 +58,7 @@ def load_settings() -> Settings:
 
 
 def connection(target: Target, settings: Settings) -> tuple[str, SecretStr, ssl.SSLContext]:
-    """Resolve a verified HTTPS origin, scoped API key and local trust settings."""
+    """Resolve the HTTPS origin, scoped API key and target-specific TLS settings."""
     base = "https://api.ui.com"
     context = ssl.create_default_context()
     if target == Target.LOCAL:
@@ -80,7 +82,13 @@ def connection(target: Target, settings: Settings) -> tuple[str, SecretStr, ssl.
         ):
             raise CliError("Set local_ip or an HTTPS local_url in config.toml")
         base = f"{url}proxy/network/integration"
-        if settings.ca_file is not None:
+        if not settings.local_verify_tls:
+            context.check_hostname = False
+            context.verify_mode = ssl.CERT_NONE
+            logging.getLogger(__name__).warning(
+                "Warning: TLS certificate verification is disabled for local Network requests."
+            )
+        elif settings.ca_file is not None:
             if not settings.ca_file.is_absolute():
                 raise CliError("ca_file must be an absolute path")
             try:
