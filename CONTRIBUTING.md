@@ -49,8 +49,8 @@ Pin actions to full commit SHAs and include the release tag in a comment.
 ## Operation inventory
 
 The packaged inventory records method, path, operation ID, service and source version.
-The reviewed baseline covers 15 Site Manager and 79 Network operations. There are currently
-zero public API commands. Regenerate from the [official index](https://developer.ui.com/llms.txt)
+The reviewed baseline covers 15 Site Manager and 79 Network operations. All 15 Site Manager
+operations have CLI commands. Regenerate from the [official index](https://developer.ui.com/llms.txt)
 using the pinned inputs below in a POSIX shell. No console credentials are needed.
 
 ```sh
@@ -65,5 +65,5 @@ uv run --locked pytest tests/test_inventory.py
 Name Typer groups and commands explicitly. Decorate each API callback with
 `@bind(operation)` from `unifi_cli.inventory` and pass the same operation to
 `unifi_cli.commands.execute`. Use the inventory's service and operation ID to identify it.
-The coverage test walks the actual command tree. Update the expected unmapped count
+The coverage test walks the actual command tree. Update the expected unmapped set
 and add a request fixture when implementing each mapping. Keep tests offline.

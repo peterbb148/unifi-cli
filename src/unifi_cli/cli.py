@@ -5,7 +5,10 @@ from typing import Annotated
 
 import typer
 
+from unifi_cli import site_manager
+
 app = typer.Typer(name="unifi", no_args_is_help=True, add_completion=False)
+app.add_typer(site_manager.app, name="site-manager")
 
 
 @app.callback(invoke_without_command=True)

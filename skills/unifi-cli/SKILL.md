@@ -1,11 +1,21 @@
 ---
 name: unifi-cli
-description: Check the independent unifi CLI installation and explain its per-user connection settings. Use for UniFi CLI configuration questions or version checks.
+description: Use the unifi CLI for UniFi Site Manager hosts, sites, devices, ISP metrics, SD-WAN, console Connector requests and local configuration guidance.
 ---
 
 Run `unifi --version` and `unifi --help` to verify the installed executable and available commands.
-This revision exposes help and version only. The shared API client is internal.
-Do not claim access to a console or a working connection from these checks.
+Check `unifi site-manager --help` before using the cloud commands. Older installations
+may only support help and version. Do not infer connectivity from help output.
+
+- Start with `unifi site-manager whoami`. Use `hosts list` and `sites list` under
+  `unifi site-manager` to obtain IDs. Use `devices list --host-id HOST_ID` for inventory.
+  Use `--json` for compact output and `--all` to combine token-paginated lists.
+- For ISP history, use `isp-metrics get 5m --duration 24h` or check `isp-metrics query --help`
+  for per-site JSON input. Use `sd-wan-configs list` before `sd-wan-configs status CONFIG_ID`.
+- Generic `site-manager connector` commands use the Site Manager key and an explicit host ID.
+  Check the target resource and obtain authorization before mutations. Non-GET requests
+  require confirmation, including the ISP query. Only use `--yes` for authorized automation.
+- Direct Network commands are pending. Do not assume a UNAS Pro is visible or manageable.
 
 Resolve settings from the user's home directory, regardless of the working directory.
 Use `~/.config/unifi-cli/config.toml` on macOS and Linux and
