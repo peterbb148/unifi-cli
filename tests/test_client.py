@@ -269,3 +269,52 @@ def test_wildcard_network_pages() -> None:
         assert list(client.items(OPS["ConnectorGet"], path=path)) == [0, 1]
         with pytest.raises(CliError, match="Unsupported"):
             list(client.items(OPS["ConnectorGet"], path={"id": "abc", "path": "other/list"}))
+
+
+@pytest.mark.parametrize(
+    ("ip", "host"), [("192.0.2.1", "192.0.2.1"), ("2001:db8::1", "[2001:db8::1]")]
+)
+def test_local_file(home: Path, monkeypatch: pytest.MonkeyPatch, ip: str, host: str) -> None:
+    """Use only the configured local key and a verified HTTPS origin."""
+    monkeypatch.delenv("UNIFI_LOCAL_API_KEY")
+    value = "synthetic-file-value"
+    home.write_text(f'local_ip="{ip}"\nlocal_api_key="{value}"\n')
+    settings = load_settings()
+    assert value not in repr(settings) and value not in settings.model_dump_json()
+    base, key, context = connection(LOCAL, settings)
+    assert base == f"https://{host}/proxy/network/integration"
+    assert context.check_hostname and context.verify_mode == ssl.CERT_REQUIRED
+    assert key.get_secret_value() == value
+    monkeypatch.delenv("UNIFI_SITE_MANAGER_API_KEY")
+    with pytest.raises(CliError, match="UNIFI_SITE_MANAGER_API_KEY"):
+        connection(CLOUD, settings)
+    settings.console_id = "abc"
+    monkeypatch.delenv("UNIFI_CONNECTOR_API_KEY")
+    with pytest.raises(CliError, match="UNIFI_CONNECTOR_API_KEY"):
+        connection(CONNECTOR, settings)
+
+
+def test_local_override(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Preserve existing URL setups and fail on an invalid explicit override."""
+    invalid = "invalid value"
+    home.write_text(f'local_url="https://console.test:8443"\nlocal_api_key="{invalid}"')
+    settings = load_settings()
+    assert connection(LOCAL, settings)[1].get_secret_value() == "fixture-local"
+    monkeypatch.setenv("UNIFI_LOCAL_API_KEY", "")
+    with pytest.raises(CliError, match="UNIFI_LOCAL_API_KEY"):
+        connection(LOCAL, settings)
+    monkeypatch.delenv("UNIFI_LOCAL_API_KEY")
+    with pytest.raises(CliError, match="local_api_key") as error:
+        connection(LOCAL, settings)
+    assert invalid not in str(error.value)
+
+
+def test_local_address_validation() -> None:
+    """Reject ambiguous addresses and non-IP inputs before making requests."""
+    settings = load_settings()
+    settings.local_ip = "192.0.2.1"
+    with pytest.raises(CliError, match="only one"):
+        connection(LOCAL, settings)
+    for invalid in ("", "console.test", "192.0.2.1:443", "https://192.0.2.1"):
+        with pytest.raises(CliError, match="local_ip"):
+            connection(LOCAL, Settings(local_ip=invalid))

@@ -51,7 +51,8 @@ Use only the settings for the intended target. For example, a user with both Net
 access methods could use this file.
 
 ```toml
-local_url = "https://console.example.net"
+local_ip = "192.0.2.1"
+local_api_key = "<your local Network API key>"
 # ca_file = "/absolute/path/to/local-ca.pem"
 console_id = "example:123"
 ```
@@ -59,10 +60,17 @@ console_id = "example:123"
 | Target | Settings | API key environment variable |
 | --- | --- | --- |
 | Site Manager | None | `UNIFI_SITE_MANAGER_API_KEY` |
-| Local Network | HTTPS console origin with optional port, optional absolute CA file | `UNIFI_LOCAL_API_KEY` |
+| Local Network | `local_ip` or `local_url`, optional `local_api_key` and `ca_file` | `UNIFI_LOCAL_API_KEY` |
 | Network via Connector | Console ID | `UNIFI_CONNECTOR_API_KEY` |
 
-Keep keys out of the file. Inject the selected variable from your secret manager.
+Replace the example IP and key before use. The key is stored in plaintext. Keep the file
+private to your account (`chmod 600 ~/.config/unifi-cli/config.toml` on macOS and Linux).
+An explicit `UNIFI_LOCAL_API_KEY` overrides the file, even if empty or invalid. Cloud
+targets use their own environment variables exclusively.
+
+`local_ip` accepts a bare IPv4 or IPv6 address and uses HTTPS on port 443. For a hostname
+or custom port, replace that line with `local_url = "https://console.example.net:8443"`.
+Set only one address field. The certificate must match the chosen address.
 Cloud requests use `https://api.ui.com`. Local requests add `/proxy/network/integration`
 to the origin. All targets verify TLS and reject redirects. The optional CA extends only
 the local connection's trust store.
