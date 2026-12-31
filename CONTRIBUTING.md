@@ -75,8 +75,8 @@ reviewed spec. Update the coverage table and skill alongside commands. Keep test
 
 The [API monitor](.github/workflows/api-monitor.yml) checks the
 [official index](https://developer.ui.com/llms.txt) Mondays at 06:27 UTC and on
-manual dispatch from main. Pull requests changing the monitor or baseline run a
-read-only preview. Run `uv run --locked -m scripts.monitor` to compare locally.
+manual dispatch. Dispatches outside main and pull requests changing the monitor
+or baseline run a read-only preview. Run `uv run --locked -m scripts.monitor` to compare locally.
 No console connection or UniFi credentials are needed.
 
 The baseline records canonical document, operation and schema SHA-256 digests.
