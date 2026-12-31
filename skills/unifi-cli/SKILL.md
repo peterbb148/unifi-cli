@@ -1,10 +1,10 @@
 ---
 name: unifi-cli
-description: Use the unifi CLI for UniFi Site Manager hosts, sites, devices, ISP metrics, SD-WAN, console Connector requests and local configuration guidance.
+description: Manage UniFi Network directly or via Connector and use Site Manager for hosts, sites, devices, ISP metrics, SD-WAN, console Connector requests and local configuration guidance.
 ---
 
 Run `unifi --version` and `unifi --help` to verify the installed executable and available commands.
-Check `unifi site-manager --help` before using the cloud commands. Older installations
+Check `unifi network --help` or `unifi site-manager --help` before using these commands. Older installations
 may only support help and version. Do not infer connectivity from help output.
 
 - Start with `unifi site-manager whoami`. Use `hosts list` and `sites list` under
@@ -15,7 +15,23 @@ may only support help and version. Do not infer connectivity from help output.
 - Generic `site-manager connector` commands use the Site Manager key and an explicit host ID.
   Check the target resource and obtain authorization before mutations. Non-GET requests
   require confirmation, including the ISP query. Only use `--yes` for authorized automation.
-- Direct Network commands are pending. Do not assume a UNAS Pro is visible or manageable.
+- Do not assume a UNAS Pro is visible or manageable.
+
+## Network
+
+Use `unifi network info` to check the application version. Commands target Network 11.1.69.
+Direct local access is the default. For remote access, append `--target connector` to every
+command, including site discovery. Get the site UUID from `unifi network sites list --all --json`
+on that target. Use an explicit `--site SITE_ID` and ask when the intended site is ambiguous.
+
+- Start with `unifi network devices list --site SITE_ID --all --json` or the equivalent
+  `clients list`. A single page has a data envelope. Combined pages return an array.
+- Check command help for resource IDs and `--filter` support. Preview bulk changes by
+  listing the matching resources first. Confirm the target and scope with the user.
+- Use `--body FILE` for JSON object inputs when required. Never use `--force` or `--yes`
+  without authorization. Keep WiFi passwords, vouchers and private outputs out of logs.
+
+## Configuration
 
 Resolve settings from the user's home directory, regardless of the working directory.
 Use `~/.config/unifi-cli/config.toml` on macOS and Linux and

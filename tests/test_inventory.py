@@ -18,7 +18,7 @@ def test_published_inventory() -> None:
     }
     assert len({(op.service, op.operation_id) for op in ops}) == len(ops)
     assert len({(op.service, op.method, op.path) for op in ops}) == len(ops)
-    assert uncovered(ops, bindings(app)) == {op for op in ops if op.service == "network"}
+    assert not uncovered(ops, bindings(app))
 
 
 @pytest.mark.parametrize("version", ["3.0.3", "3.1.0"])

@@ -1,13 +1,12 @@
 """Named Site Manager v1 commands."""
 
-import json
 from pathlib import Path
 from typing import Annotated, Literal
 
 import httpx
 import typer
 
-from unifi_cli.commands import execute
+from unifi_cli.commands import execute, read_body
 from unifi_cli.config import Target
 from unifi_cli.inventory import bind, inventory
 
@@ -175,18 +174,6 @@ def get_metrics(
     execute(
         OPS["getISPMetrics"], CLOUD, path={"type": interval}, params=params, json_output=json_output
     )
-
-
-def read_body(file: Path) -> dict[str, object]:
-    """Read an object without including file contents in diagnostics."""
-    try:
-        data = json.loads(file.read_text(encoding="utf-8"))
-        json.dumps(data, allow_nan=False, ensure_ascii=False).encode("utf-8")
-    except OSError, ValueError:
-        raise typer.BadParameter("Cannot read --body as UTF-8 JSON") from None
-    if not isinstance(data, dict):
-        raise typer.BadParameter("--body must contain a JSON object")
-    return data
 
 
 @metrics.command("query")

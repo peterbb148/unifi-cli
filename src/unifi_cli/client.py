@@ -35,6 +35,22 @@ def route(operation: Operation, values: Mapping[str, str]) -> str:
     return path
 
 
+# The Network contract defines these successful HTTP 200 responses without content.
+EMPTY_NETWORK_RESPONSES = {
+    "deleteAclRule",
+    "removeDevice",
+    "executeAdoptedDeviceAction",
+    "executePortAction",
+    "deleteDnsPolicy",
+    "deleteFirewallPolicy",
+    "deleteFirewallZone",
+    "revokePersonalWifiPassword",
+    "deleteNetwork",
+    "deleteTrafficMatchingList",
+    "deleteWifiBroadcast",
+}
+
+
 class Client:
     """One explicitly selected UniFi target for a command invocation."""
 
@@ -90,7 +106,12 @@ class Client:
             raise CliError(
                 f"UniFi request failed (HTTP {status})", 3 if status in (401, 403) else 1
             )
-        if status == 204:
+        if status == 204 or (
+            status == 200
+            and not response.content
+            and operation.service == "network"
+            and operation.operation_id in EMPTY_NETWORK_RESPONSES
+        ):
             return None
         try:
             data = response.json()
