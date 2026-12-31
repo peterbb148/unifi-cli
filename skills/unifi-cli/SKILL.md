@@ -3,6 +3,8 @@ name: unifi-cli
 description: Manage UniFi Network directly or via Connector and use Site Manager for hosts, sites, devices, ISP metrics, SD-WAN, console Connector requests and local configuration guidance.
 ---
 
+See the [command reference](references/commands.md) for registered commands and options.
+
 Run `unifi --version` and `unifi --help` to verify the installed executable and available commands.
 Check `unifi network --help` or `unifi site-manager --help` before using these commands. Older installations
 may only support help and version. Do not infer connectivity from help output.

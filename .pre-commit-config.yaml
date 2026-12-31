@@ -6,6 +6,14 @@ repos:
         language: system
         entry: uv run --locked detect-secrets-hook --no-verify
         types: [text]
+        exclude: ^api/baseline\.json$
+      - id: baseline-secrets
+        name: Scan API baseline except generated SHA-256 values
+        language: system
+        entry: >-
+          uv run --locked detect-secrets-hook --no-verify
+          --exclude-lines '": "[a-f0-9]{64}",?$'
+        files: ^api/baseline\.json$
       - id: lint
         name: Ruff lint
         language: system
@@ -26,5 +34,11 @@ repos:
         name: Tests
         language: system
         entry: uv run --locked pytest -q
+        pass_filenames: false
+        always_run: true
+      - id: skill-reference
+        name: Check Agent Skill command reference
+        language: system
+        entry: uv run --locked -m scripts.skill_reference --check
         pass_filenames: false
         always_run: true

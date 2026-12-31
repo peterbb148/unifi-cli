@@ -70,3 +70,49 @@ The coverage test walks the actual command tree. Register Network commands in
 and add a matching wire fixture to `tests/fixtures/network.json`. Supply the method, path,
 query names, request body presence, success status and empty-response flag from the
 reviewed spec. Update the coverage table and skill alongside commands. Keep tests offline.
+
+## API monitor
+
+The [API monitor](.github/workflows/api-monitor.yml) checks the
+[official index](https://developer.ui.com/llms.txt) Mondays at 06:27 UTC and on
+manual dispatch from main. Pull requests changing the monitor or baseline run a
+read-only preview. Run `uv run --locked -m scripts.monitor` to compare locally.
+No console connection or UniFi credentials are needed.
+
+The baseline records canonical document, operation and schema SHA-256 digests.
+It retains the URL version independently of the document version. Protect currently
+publishes version 0.0.0 inside its document and omits operation IDs. Service,
+HTTP method and path identify operations. Missing required listings, malformed
+contracts, redirects and download errors fail the run. Drive remains pending until
+a contract appears. Its first discovery updates #16. Once its baseline is accepted,
+disappearance is an error. Tracking a contract does not implement its commands.
+
+### Publishing setup
+
+Install a dedicated GitHub App on this repository with read/write access to Contents,
+Issues and Pull requests. Set Actions variable `UNIFI_MONITOR_CLIENT_ID` and Actions
+secret `UNIFI_MONITOR_PRIVATE_KEY` (the PEM private key). Keep the Actions setting
+for creating and approving pull requests off. Only a changed contract on main
+requests a short-lived installation token. Missing credentials fail publication.
+After merge run `gh workflow run api-monitor.yml --ref main` and inspect the
+API monitor job summary. An unchanged run skips all writes.
+
+### Reviewing a proposal
+
+The monitor reuses an open tracking issue and draft branch. It stops before
+overwriting manual work. To reproduce a proposal on a clean issue branch use
+`uv run --locked -m scripts.monitor --prepare`. This replaces generated files.
+Review the full upstream documents for compatibility, including changes with
+no operation or schema differences. Every proposal is treated as potentially
+breaking. CI fails while `api/REVIEW.md` exists.
+
+1. Reconcile the inventory, implementations, tests, fixtures and documentation.
+   Restore working bindings first if renamed or removed IDs prevent CLI startup.
+2. Run `uv run --locked -m scripts.monitor --coverage` and
+   `uv run --locked -m scripts.skill_reference`. Only registered Typer commands
+   appear in the reference. Review hand-written skill guidance for changed behavior.
+3. Remove `api/REVIEW.md` after review and stage all changes. Run
+   `uv run --locked pre-commit run --all-files`. The offline
+   `uv run --locked -m scripts.skill_reference --check` also runs in required CI.
+4. Mark the PR ready, request Copilot review on the final revision, resolve findings
+   and wait for human approval. The monitor never approves or merges.

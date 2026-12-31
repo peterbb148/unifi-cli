@@ -108,3 +108,7 @@ This includes read-only POST queries.
 
 See the [Agent Skill](skills/unifi-cli/SKILL.md) for configuration guidance and
 [operation inventory instructions](CONTRIBUTING.md#operation-inventory) for coverage.
+
+The [weekly API monitor](CONTRIBUTING.md#api-monitor) compares published contracts
+against the [reviewed coverage report](docs/api-coverage.md). Protect is monitored
+only. Drive / UNAS Pro management is pending an official contract.

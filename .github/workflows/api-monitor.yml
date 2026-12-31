@@ -1,0 +1,55 @@
+name: API monitor
+on:
+  schedule:
+    - cron: '27 6 * * 1'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/api-monitor.yml
+      - scripts/monitor.py
+      - scripts/publish.py
+      - api/baseline.json
+
+permissions:
+  contents: read
+
+concurrency:
+  group: api-monitor-${{ github.ref }}
+
+jobs:
+  compare:
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.12.5"
+      - run: uv sync --locked
+      - run: uv run --locked -m scripts.skill_reference --check
+      - name: Compare official specifications
+        id: compare
+        run: |
+          uv run --locked -m scripts.monitor --prepare
+          cat docs/api-coverage.md >> "$GITHUB_STEP_SUMMARY"
+          if test -f api/REVIEW.md; then
+            cat api/REVIEW.md >> "$GITHUB_STEP_SUMMARY"
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Create repository-scoped installation token
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.compare.outputs.changed == 'true'
+        id: app
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.UNIFI_MONITOR_CLIENT_ID }}
+          private-key: ${{ secrets.UNIFI_MONITOR_PRIVATE_KEY }}
+          permission-contents: write
+          permission-issues: write
+          permission-pull-requests: write
+      - name: Publish draft for review
+        if: steps.app.outcome == 'success' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: python3 scripts/publish.py

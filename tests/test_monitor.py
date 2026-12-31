@@ -1,0 +1,195 @@
+"""Offline API monitor, review gate and publication contracts."""
+
+import json
+from pathlib import Path
+from unittest.mock import patch
+
+import httpx
+import pytest
+
+from scripts import monitor, publish, skill_reference
+from unifi_cli.inventory import inventory
+
+INDEX = "\n".join(
+    f"[{name} OpenAPI Spec](https://developer.ui.com/{slug}/v1.2.3/openapi.json)"
+    for name, slug in (
+        ("Site Manager", "site-manager"),
+        ("Network", "network"),
+        ("Protect", "protect"),
+    )
+)
+DRIVE = "\n[UNAS Pro OpenAPI Spec](https://developer.ui.com/drive/v2.0.0/openapi.json)"
+
+
+def document() -> monitor.Document:
+    """Supply an anonymous operation as published by Protect."""
+    return {
+        "openapi": "3.1.0",
+        "info": {"title": "API", "version": "0.0.0"},
+        "paths": {"/items": {"get": {"responses": {"200": {"description": "OK"}}}}},
+        "components": {"schemas": {"Item": {"type": "string"}}},
+    }
+
+
+def test_reviewed_contracts() -> None:
+    """Block pending changes and stale generated artifacts on all CI platforms."""
+    assert not monitor.REVIEW.exists(), "Resolve api/REVIEW.md before merging"
+    current = json.loads(monitor.BASELINE.read_bytes())
+    assert monitor.REQUIRED <= current.keys()
+    ops = inventory()
+    for service in monitor.IMPLEMENTED:
+        observed = {f"{op.method} {op.path}" for op in ops if op.service == service}
+        assert observed == current[service]["operations"].keys()
+        assert {op.version for op in ops if op.service == service} == {
+            current[service]["info_version"]
+        }
+    assert monitor.REPORT.read_text(encoding="utf-8") == monitor.coverage(current, ops)
+    skill_reference.generate(check=True)
+
+
+@pytest.mark.parametrize(
+    "index",
+    [
+        "",
+        INDEX + DRIVE.replace("developer.ui.com", "developer.ui.com.bad"),
+        INDEX.replace("v1.2.3", "latest"),
+        INDEX + DRIVE.replace("Spec]", "file]"),
+        INDEX + INDEX,
+    ],
+)
+def test_bad_index(index: str) -> None:
+    """Reject malformed or ambiguous discovery and host spoofing."""
+    with pytest.raises(ValueError):
+        monitor.discover(index)
+
+
+def test_fetch() -> None:
+    """Check all published APIs even when Drive is absent."""
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        """Return synthetic vendor contracts without network calls."""
+        if str(request.url) == monitor.INDEX:
+            return httpx.Response(200, text=INDEX)
+        doc = document()
+        if not request.url.path.startswith("/protect/"):
+            doc["paths"]["/items"]["get"]["operationId"] = "listItems"
+        return httpx.Response(200, json=doc)
+
+    with httpx.Client(transport=httpx.MockTransport(respond)) as client:
+        current, ops = monitor.fetch(client)
+    assert current.keys() == monitor.REQUIRED
+    assert {op.service for op in ops} == set(monitor.IMPLEMENTED)
+    assert "awaiting" in monitor.coverage(current, ops)
+
+
+@pytest.mark.parametrize("status", [302, 503])
+def test_fetch_error(status: int) -> None:
+    """A failed or redirected download must never be treated as absence."""
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        """Fail on the first specification."""
+        return (
+            httpx.Response(200, text=INDEX)
+            if str(request.url) == monitor.INDEX
+            else httpx.Response(status)
+        )
+
+    with (
+        httpx.Client(transport=httpx.MockTransport(respond)) as client,
+        pytest.raises(httpx.HTTPStatusError),
+    ):
+        monitor.fetch(client)
+
+
+def test_protect() -> None:
+    """Detect new releases and same-version schema, operation and metadata edits."""
+    url = monitor.discover(INDEX)["protect"]
+    doc = document()
+    original = monitor.snapshot("protect", url, doc)
+    assert original["published"] == "v1.2.3" and original["info_version"] == "0.0.0"
+    before = {"protect": original}
+    assert monitor.changes(before, before) == []
+    released = monitor.snapshot("protect", url.replace("v1.2.3", "v1.2.4"), doc)
+    assert monitor.changes(before, {"protect": released})
+    doc["components"]["schemas"]["Item"]["type"] = "integer"
+    changed = {"protect": monitor.snapshot("protect", url, doc)}
+    assert "schemas changed" in str(monitor.changes(before, changed))
+    doc["paths"]["/items"]["get"]["responses"]["200"]["description"] = "Other"
+    doc["paths"]["/new"] = doc["paths"]["/items"]
+    after = {"protect": monitor.snapshot("protect", url, doc)}
+    assert "operations changed" in str(monitor.changes(changed, after))
+    assert "operations added" in str(monitor.changes(changed, after))
+    assert "operations removed" in str(monitor.changes(after, changed))
+    doc["paths"]["/items"]["get"]["responses"] = {}
+    with pytest.raises(ValueError, match="responses"):
+        monitor.snapshot("protect", url, doc)
+
+
+def test_drive(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Propose Drive once without advertising a nonexistent command."""
+    before = json.loads(monitor.BASELINE.read_bytes())
+    url = monitor.discover(INDEX + DRIVE)["drive"]
+    current = {**before, "drive": monitor.snapshot("drive", url, document())}
+    monkeypatch.chdir(tmp_path)
+    for path in publish.FILES:
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+    (skill_reference.SKILL / "SKILL.md").write_text(
+        "---\nname: unifi-cli\ndescription: Test\n---\n[Commands](references/commands.md)"
+    )
+    assert monitor.prepare(before, current, inventory())
+    assert "New service: drive" in monitor.REVIEW.read_text()
+    assert "unifi drive" not in skill_reference.REFERENCE.read_text()
+    assert not monitor.prepare(current, current, inventory())
+    with pytest.raises(ValueError, match="disappeared"):
+        monitor.changes(current, before)
+    monkeypatch.setenv("GITHUB_REPOSITORY", "owner/repo")
+    monkeypatch.setenv("GITHUB_SHA", "main-sha")
+    with patch.object(
+        publish, "gh", side_effect=["issue", "", "[]", "url/23", "[]", "", "", "[]", "url/24"]
+    ) as gh:
+        publish.publish()
+    calls = gh.call_args_list
+    assert calls[1].args[:3] == ("issue", "edit", "16")
+    assert "--draft" in calls[-1].args and "Closes #23" in calls[-1].args[-1]
+    proposal = json.loads(calls[6].kwargs["payload"])["variables"]["input"]
+    assert proposal["expectedHeadOid"] == "main-sha"
+    assert proposal["branch"]["branchName"] == "codex/23-api-update"
+    issue = json.dumps(
+        [
+            {
+                "title": publish.TITLE,
+                "number": 23,
+                "body": calls[3].args[-1],
+                "author": {"is_bot": True},
+            }
+        ]
+    )
+    refs = json.dumps([{"ref": "refs/heads/codex/23-api-update", "object": {"sha": "bot-sha"}}])
+    message = "\n\n".join(proposal["message"].values())
+    last = json.dumps({"author": {"type": "Bot"}, "commit": {"message": message}})
+    with patch.object(publish, "gh", side_effect=[publish.MARKER, issue, refs, last, "[{}]"]) as gh:
+        publish.publish()
+    assert all(call.args[1] not in {"create", "edit", "graphql"} for call in gh.call_args_list)
+    with monitor.REVIEW.open("a", encoding="utf-8") as report:
+        report.write("Updated contract\n")
+    with patch.object(
+        publish, "gh", side_effect=[publish.MARKER, issue, "", refs, last, "", "[{}]"]
+    ) as gh:
+        publish.publish()
+    assert gh.call_args_list[2].args[:3] == ("issue", "edit", "23")
+    assert (
+        json.loads(gh.call_args_list[5].kwargs["payload"])["variables"]["input"]["expectedHeadOid"]
+        == "bot-sha"
+    )
+    with (
+        patch.object(publish, "gh", side_effect=[refs, '{"commit":{"message":"manual"}}']),
+        pytest.raises(RuntimeError, match="manual"),
+    ):
+        publish.commit("owner/repo", "main-sha", "codex/23-api-update")
+
+
+def test_stale_reference(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Catch missing or stale command documentation without live credentials."""
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(SystemExit, match="Stale"):
+        skill_reference.generate(check=True)
