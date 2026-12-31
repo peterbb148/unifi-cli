@@ -3,9 +3,9 @@
 An independent Python and Typer command-line project for the official UniFi Site Manager
 and Network APIs. This project is unaffiliated with Ubiquiti.
 
-**Site Manager** — All 15 operations in the v1.0.0 specification have named commands.
-See [coverage and examples](docs/site-manager.md). Direct Network commands and
-standalone binaries are planned.
+All 94 reviewed operations have named commands. See [Network coverage and examples](docs/network.md)
+for 79 operations and [Site Manager coverage and examples](docs/site-manager.md) for 15.
+Standalone binaries are planned.
 
 ## Run from source
 
@@ -19,6 +19,7 @@ uv sync --locked
 uv run --locked unifi --help
 uv run --locked unifi --version
 uv run --locked unifi site-manager --help
+uv run --locked unifi network --help
 ```
 
 To install the executable on your PATH from the checkout, run `uv tool install .`.
@@ -31,7 +32,7 @@ Use `uv tool update-shell` if uv reports that its tool directory is missing from
 | [Commit checks and CI](CONTRIBUTING.md#commit-checks) | [#2](https://github.com/peterbb148/unifi-cli/issues/2) |
 | [Shared client and OpenAPI coverage](CONTRIBUTING.md#operation-inventory) | [#3](https://github.com/peterbb148/unifi-cli/issues/3) |
 | [Site Manager commands](docs/site-manager.md) | [#4](https://github.com/peterbb148/unifi-cli/issues/4) |
-| Network commands for local and Connector access | [#5](https://github.com/peterbb148/unifi-cli/issues/5) |
+| [Network commands for local and Connector access](docs/network.md) | [#5](https://github.com/peterbb148/unifi-cli/issues/5) |
 | Weekly checks of [Ubiquiti's API specifications](https://developer.ui.com/llms.txt) | [#6](https://github.com/peterbb148/unifi-cli/issues/6) |
 | macOS, Windows and Ubuntu binaries for the two latest stable releases | [#7](https://github.com/peterbb148/unifi-cli/issues/7) |
 
@@ -39,7 +40,8 @@ See [Contributing](CONTRIBUTING.md), [Security](SECURITY.md) and the [MIT licens
 
 ## Connection settings
 
-Site Manager uses a cloud key. Direct Network commands are tracked in #5.
+Site Manager uses a cloud key. Network defaults to local access. Pass `--target connector`
+after a Network command to use the cloud route instead.
 Help and version work without a configuration file. Client settings live under the
 current user's home directory, independent of the working directory and installation path.
 

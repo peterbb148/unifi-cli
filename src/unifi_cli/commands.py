@@ -4,6 +4,7 @@ import json
 import sys
 from collections.abc import Mapping
 from contextlib import closing
+from pathlib import Path
 
 import httpx
 import typer
@@ -30,6 +31,8 @@ def execute(
             if not sys.stdin.isatty():
                 raise CliError("Noninteractive requests require --yes")
             resource = route(operation, path or {})
+            if operation.service == "network" and params:
+                resource += f"?{params}"
             if not typer.confirm(f"{operation.method} {resource} on {target.value}?", err=True):
                 raise CliError("Cancelled", 1)
             yes = True
@@ -49,3 +52,15 @@ def execute(
     except CliError as exc:
         typer.echo(f"Error: {exc}", err=True)
         raise typer.Exit(exc.code) from None
+
+
+def read_body(file: Path) -> dict[str, object]:
+    """Read an object without including file contents in diagnostics."""
+    try:
+        data = json.loads(file.read_text(encoding="utf-8"))
+        json.dumps(data, allow_nan=False, ensure_ascii=False).encode("utf-8")
+    except OSError, ValueError:
+        raise typer.BadParameter("Cannot read --body as UTF-8 JSON") from None
+    if not isinstance(data, dict):
+        raise typer.BadParameter("--body must contain a JSON object")
+    return data
